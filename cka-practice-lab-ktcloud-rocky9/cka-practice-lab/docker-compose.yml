@@ -1,0 +1,84 @@
+services:
+  frontend:
+    build:
+      context: ./frontend
+    image: cka-practice-frontend:local
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+    expose:
+      - "3000"
+    networks:
+      - app
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 200
+    mem_limit: 768m
+
+  backend:
+    build:
+      context: ./backend
+    image: cka-practice-backend:local
+    restart: unless-stopped
+    environment:
+      KUBECONFIG: /run/secrets/kubeconfig
+      TERM: xterm-256color
+      HISTFILE: /dev/null
+    volumes:
+      - ./secrets/kubeconfig:/run/secrets/kubeconfig:ro,Z
+    expose:
+      - "8000"
+    networks:
+      - app
+      - kind
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+      - /run:rw,noexec,nosuid,size=16m,mode=755
+      - /home/app/.kube/cache:rw,noexec,nosuid,size=32m,uid=10001,gid=10001,mode=0700
+    pids_limit: 256
+    mem_limit: 1g
+    cpus: 2.0
+    init: true
+
+  nginx:
+    build:
+      context: ./deploy/nginx
+    image: cka-practice-nginx:local
+    restart: unless-stopped
+    depends_on:
+      - frontend
+      - backend
+    ports:
+      - "80:8080"
+      - "443:8443"
+    volumes:
+      - ./secrets/nginx:/etc/nginx/auth:ro,Z
+      - ./secrets/tls:/etc/nginx/tls:ro,Z
+      - ./secrets/acme:/var/www/certbot:ro,Z
+    networks:
+      - app
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx:rw,noexec,nosuid,size=32m,uid=101,gid=101,mode=0750
+      - /var/run:rw,noexec,nosuid,size=8m,uid=101,gid=101,mode=0750
+      - /tmp:rw,noexec,nosuid,size=16m,uid=101,gid=101,mode=0750
+    pids_limit: 128
+    mem_limit: 256m
+
+networks:
+  app:
+    driver: bridge
+  kind:
+    external: true
+    name: kind
